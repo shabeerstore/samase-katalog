@@ -9,7 +9,6 @@
     PECI: "Ukuran Peci Rajut SAMASE: All Size Dewasa (bahan rajut elastis menyesuaikan lingkar kepala)."
   };
 
-  // Gambar fallback SVG inline jika gambar lama di arsip tidak lagi tersedia
   const FALLBACK_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="#0f3d2e"/><text x="50%" y="46%" fill="#fef3c7" font-family="sans-serif" font-size="22" font-weight="bold" text-anchor="middle">SHABEER STORE</text><text x="50%" y="55%" fill="#cbd5e1" font-family="sans-serif" font-size="14" text-anchor="middle">SAMASE LIMITED EDITION</text></svg>'
   );
@@ -70,20 +69,23 @@
 
   function applyFilter() {
     const q = document.getElementById("searchInput").value.trim().toLowerCase();
-    // Halaman utama hanya menampilkan activeProducts; arsip ikut dicari saat pengguna mengetik pencarian
     const pool = q ? [...activeProducts, ...archivedProducts] : activeProducts;
 
     const filtered = pool.filter((p) => {
       const matchCat = activeCat === "SEMUA" || (p.category || "").toUpperCase().includes(activeCat);
-      const matchText =
-        !q ||
-        (p.title || "").toLowerCase().includes(q) ||
-        (p.sku || "").toLowerCase().includes(q) ||
-        (p.fabric || "").toLowerCase().includes(q);
+      const searchBlob = [
+        p.title,
+        p.sku,
+        p.fabric,
+        p.colorsBilingual,
+        p.sizesText,
+        p.variantsSummary
+      ].filter(Boolean).join(" ").toLowerCase();
+      const matchText = !q || searchBlob.includes(q);
       return matchCat && matchText;
     });
 
-    const labelMode = q ? "hasil pencarian (termasuk arsip edisi terbatas)" : "koleksi aktif ready stock";
+    const labelMode = q ? "hasil pencarian (termasuk arsip)" : "koleksi aktif ready stock";
     document.getElementById("productCount").textContent = `Menampilkan ${filtered.length} ${labelMode}`;
     renderGrid(filtered);
   }
@@ -91,14 +93,19 @@
   function renderGrid(items) {
     const grid = document.getElementById("productGrid");
     if (!items.length) {
-      grid.innerHTML = "<p>Produk tidak ditemukan untuk kata kunci tersebut. Coba cari kategori lain.</p>";
+      grid.innerHTML = "<p>Produk tidak ditemukan untuk kata kunci tersebut. Coba cari warna atau kategori lain.</p>";
       return;
     }
 
     grid.innerHTML = items
       .map((p, idx) => {
-        const isReady = !p.isArchived && Number(p.totalStock) > 0;
+        const stockNum = Number(p.totalStock) || 0;
+        const isReady = !p.isArchived && stockNum > 0;
         const safeImg = p.image || FALLBACK_IMG;
+        const varInfo = p.colorsBilingual || p.sizesText
+          ? `${p.colorsBilingual ? "Warna: " + p.colorsBilingual : ""}${p.colorsBilingual && p.sizesText ? " • " : ""}${p.sizesText ? "Size: " + p.sizesText : ""}`
+          : (p.variantsSummary || "Cek ukuran & warna di marketplace");
+
         return `
         <article class="card">
           <div class="img-wrap" onclick="window.openProductModal('${p.sku || idx}')">
@@ -109,11 +116,11 @@
           <div class="card-body">
             <div class="badge-row">
               <span class="badge-cat">${p.category || "SAMASE"}</span>
-              <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Ready Stock" : "Edisi Terbatas / Habis"}</span>
+              <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Stok: " + stockNum + " pcs" : "Habis"}</span>
             </div>
             <h2 class="card-title" onclick="window.openProductModal('${p.sku || idx}')">${p.title}</h2>
             <div class="card-price">${formatRupiah(p.price)}</div>
-            <div class="card-variants">${isReady ? (p.variantsSummary || "Cek ukuran & warna di marketplace") : "Seri edisi terbatas telah habis terjual"}</div>
+            <div class="card-variants">${isReady ? varInfo : "Seri edisi terbatas telah habis terjual"}</div>
             <div class="btn-group">
               ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Beli di Shopee</a>` : ""}
               ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
@@ -141,7 +148,8 @@
     const p = allPool.find((item, i) => (item.sku || String(i)) === String(skuOrIdx));
     if (!p) return;
 
-    const isReady = !p.isArchived && Number(p.totalStock) > 0;
+    const stockNum = Number(p.totalStock) || 0;
+    const isReady = !p.isArchived && stockNum > 0;
     const url = new URL(window.location);
     if (p.sku) {
       url.searchParams.set("sku", p.sku);
@@ -169,7 +177,9 @@
           <span class="badge-cat">${p.category || "SAMASE"} ${p.sku ? "• " + p.sku : ""}</span>
           <h2 style="font-size:1.18rem;margin:8px 0;line-height:1.35;">${p.title}</h2>
           <div class="card-price" style="font-size:1.35rem;">${formatRupiah(p.price)}</div>
-          ${!isReady ? `<div class="archive-alert">Artikel edisi terbatas ini sudah habis terjual. Silakan cek seri ${p.category || "SAMASE"} terbaru yang masih ready stock.</div>` : ""}
+          ${isReady ? `<p style="font-size:0.84rem;color:#15803d;font-weight:700;margin-bottom:8px;">✓ Total Stok Tersedia: ${stockNum} pcs</p>` : `<div class="archive-alert">Artikel edisi terbatas ini sudah habis terjual.</div>`}
+          ${p.colorsBilingual ? `<p style="font-size:0.84rem;margin-bottom:4px;"><strong>Pilihan Warna:</strong> ${p.colorsBilingual}</p>` : ""}
+          ${p.sizesText ? `<p style="font-size:0.84rem;margin-bottom:10px;"><strong>Ukuran Tersedia:</strong> ${p.sizesText}</p>` : ""}
           <div class="size-box"><strong>📏 ${sizeText}</strong></div>
           <div class="btn-group">
             ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Checkout via Shopee (Shabeer Store)</a>` : ""}
@@ -219,6 +229,7 @@
       "image": [p.image || ""],
       "description": p.metaSnippet || p.description || p.title,
       "sku": p.sku || "",
+      "color": p.colorsBilingual || "",
       "brand": { "@type": "Brand", "name": "SAMASE" },
       "offers": {
         "@type": "Offer",
