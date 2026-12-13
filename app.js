@@ -1,28 +1,49 @@
 (function () {
   const CATEGORIES = ["SEMUA", "KEMKO", "KURTA", "JUBBA", "SIRWAL", "POLO", "PECI"];
-  let allProducts = [];
+  const SIZE_GUIDES = {
+    KEMKO: "Panduan Ukuran Kemko SAMASE: S (LD 52cm, PB 72cm) | M (LD 54cm, PB 74cm) | L (LD 56cm, PB 76cm) | XL (LD 58cm, PB 78cm).",
+    KURTA: "Panduan Ukuran Kurta SAMASE: S (LD 53cm, PB 80cm) | M (LD 55cm, PB 82cm) | L (LD 57cm, PB 84cm) | XL (LD 59cm, PB 86cm).",
+    JUBBA: "Panduan Ukuran Jubba SAMASE: S (LD 54cm, PB 130cm) | M (LD 56cm, PB 133cm) | L (LD 58cm, PB 136cm) | XL (LD 60cm, PB 139cm) | Big Size 3XL–5XL tersedia pada seri khusus.",
+    SIRWAL: "Panduan Ukuran Sirwal SAMASE: S (Panjang 84cm) | M (Panjang 86cm) | L (Panjang 88cm) | XL (Panjang 90cm) — Pinggang karet fleksibel.",
+    POLO: "Panduan Ukuran Polo Shirt SAMASE: S (LD 50cm, PB 70cm) | M (LD 52cm, PB 72cm) | L (LD 54cm, PB 74cm) | XL (LD 56cm, PB 76cm).",
+    PECI: "Ukuran Peci Rajut SAMASE: All Size Dewasa (bahan rajut elastis menyesuaikan lingkar kepala)."
+  };
+
+  // Gambar fallback SVG inline jika gambar lama di arsip tidak lagi tersedia
+  const FALLBACK_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="#0f3d2e"/><text x="50%" y="46%" fill="#fef3c7" font-family="sans-serif" font-size="22" font-weight="bold" text-anchor="middle">SHABEER STORE</text><text x="50%" y="55%" fill="#cbd5e1" font-family="sans-serif" font-size="14" text-anchor="middle">SAMASE LIMITED EDITION</text></svg>'
+  );
+
+  let activeProducts = [];
+  let archivedProducts = [];
   let activeCat = "SEMUA";
 
-  const formatRupiah = (num) => {
-    if (!num) return "Cek Harga";
-    return "Rp" + Number(num).toLocaleString("id-ID");
-  };
+  const formatRupiah = (num) => (!num ? "Cek Harga" : "Rp" + Number(num).toLocaleString("id-ID"));
 
   async function init() {
     renderCategoryButtons();
     try {
-      const res = await fetch("catalog.json?v=" + Date.now());
-      const data = await res.json();
-      allProducts = data.products || [];
-      if (data.updatedAt) {
-        document.getElementById("lastUpdated").textContent = "Update stok: " + data.updatedAt;
+      const [catRes, archRes] = await Promise.all([
+        fetch("catalog.json?v=" + Date.now()),
+        fetch("archive.json?v=" + Date.now()).catch(() => null)
+      ]);
+      const catData = await catRes.json();
+      activeProducts = (catData.products || []).map((p) => ({ ...p, isArchived: false }));
+
+      if (archRes && archRes.ok) {
+        const archData = await archRes.json();
+        archivedProducts = (archData.products || []).map((p) => ({ ...p, totalStock: 0, isArchived: true }));
       }
-      injectCatalogSchema(allProducts);
+
+      if (catData.updatedAt) {
+        document.getElementById("lastUpdated").textContent = "Update katalog: " + catData.updatedAt;
+      }
+
+      injectCatalogSchema(activeProducts);
       applyFilter();
       checkUrlQuery();
     } catch (err) {
-      document.getElementById("productGrid").innerHTML =
-        "<p>Gagal memuat catalog.json. Pastikan file sudah tersedia di repositori.</p>";
+      document.getElementById("productGrid").innerHTML = "<p>Gagal memuat katalog. Silakan muat ulang halaman.</p>";
     }
 
     document.getElementById("searchInput").addEventListener("input", applyFilter);
@@ -49,7 +70,10 @@
 
   function applyFilter() {
     const q = document.getElementById("searchInput").value.trim().toLowerCase();
-    const filtered = allProducts.filter((p) => {
+    // Halaman utama hanya menampilkan activeProducts; arsip ikut dicari saat pengguna mengetik pencarian
+    const pool = q ? [...activeProducts, ...archivedProducts] : activeProducts;
+
+    const filtered = pool.filter((p) => {
       const matchCat = activeCat === "SEMUA" || (p.category || "").toUpperCase().includes(activeCat);
       const matchText =
         !q ||
@@ -59,36 +83,43 @@
       return matchCat && matchText;
     });
 
-    document.getElementById("productCount").textContent = `Menampilkan ${filtered.length} produk SAMASE`;
+    const labelMode = q ? "hasil pencarian (termasuk arsip edisi terbatas)" : "koleksi aktif ready stock";
+    document.getElementById("productCount").textContent = `Menampilkan ${filtered.length} ${labelMode}`;
     renderGrid(filtered);
   }
 
   function renderGrid(items) {
     const grid = document.getElementById("productGrid");
     if (!items.length) {
-      grid.innerHTML = "<p>Produk tidak ditemukan untuk pencarian tersebut.</p>";
+      grid.innerHTML = "<p>Produk tidak ditemukan untuk kata kunci tersebut. Coba cari kategori lain.</p>";
       return;
     }
 
     grid.innerHTML = items
       .map((p, idx) => {
-        const isReady = Number(p.totalStock) > 0;
+        const isReady = !p.isArchived && Number(p.totalStock) > 0;
+        const safeImg = p.image || FALLBACK_IMG;
         return `
         <article class="card">
-          <img class="card-img" src="${p.image}" alt="${p.title}" loading="lazy" onclick="window.openProductModal('${p.sku || idx}')" />
+          <div class="img-wrap" onclick="window.openProductModal('${p.sku || idx}')">
+            <img class="card-img" src="${safeImg}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" alt="${p.title}" loading="lazy" />
+            ${p.sku ? `<span class="sku-tag">Kode: ${p.sku}</span>` : ""}
+            ${!isReady ? `<div class="sold-overlay">Stok Habis</div>` : ""}
+          </div>
           <div class="card-body">
             <div class="badge-row">
               <span class="badge-cat">${p.category || "SAMASE"}</span>
-              <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Stok: " + p.totalStock : "Habis"}</span>
+              <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Ready Stock" : "Edisi Terbatas / Habis"}</span>
             </div>
             <h2 class="card-title" onclick="window.openProductModal('${p.sku || idx}')">${p.title}</h2>
             <div class="card-price">${formatRupiah(p.price)}</div>
-            <div class="card-variants">${p.variantsSummary || "Cek varian warna & ukuran"}</div>
+            <div class="card-variants">${isReady ? (p.variantsSummary || "Cek ukuran & warna di marketplace") : "Seri edisi terbatas telah habis terjual"}</div>
             <div class="btn-group">
-              ${p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Beli di Shopee</a>` : ""}
-              ${p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
-              ${p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Beli di Lazada</a>` : ""}
-              <button class="btn btn-detail" onclick="window.openProductModal('${p.sku || idx}')">Detail & Spesifikasi</button>
+              ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Beli di Shopee</a>` : ""}
+              ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
+              ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Beli di Lazada</a>` : ""}
+              ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat ${p.category || "Model"} Terbaru ➔</button>` : ""}
+              <button class="btn btn-detail" onclick="window.openProductModal('${p.sku || idx}')">Detail & Panduan Ukuran</button>
             </div>
           </div>
         </article>`;
@@ -96,22 +127,35 @@
       .join("");
   }
 
+  window.filterCategory = function (cat) {
+    closeModal();
+    document.getElementById("searchInput").value = "";
+    activeCat = CATEGORIES.includes(cat) ? cat : "SEMUA";
+    renderCategoryButtons();
+    applyFilter();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   window.openProductModal = function (skuOrIdx) {
-    const p = allProducts.find((item, i) => (item.sku || String(i)) === String(skuOrIdx));
+    const allPool = [...activeProducts, ...archivedProducts];
+    const p = allPool.find((item, i) => (item.sku || String(i)) === String(skuOrIdx));
     if (!p) return;
 
-    // Update URL & SEO Meta secara dinamis saat produk dibuka
+    const isReady = !p.isArchived && Number(p.totalStock) > 0;
     const url = new URL(window.location);
     if (p.sku) {
       url.searchParams.set("sku", p.sku);
       window.history.replaceState({}, "", url);
     }
-    document.title = `${p.title} - Shabeer Store`;
+    document.title = `${p.title} — Shabeer Store`;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc && p.metaSnippet) metaDesc.setAttribute("content", p.metaSnippet);
 
-    // Suntikkan Schema.org Product tunggal untuk Google Rich Snippets
-    injectSingleProductSchema(p);
+    injectSingleProductSchema(p, isReady);
+
+    const catKey = (p.category || "").toUpperCase();
+    const sizeText = SIZE_GUIDES[catKey] || "Tersedia ukuran standar dewasa S, M, L, XL (cek detail varian di halaman checkout).";
+    const safeImg = p.image || FALLBACK_IMG;
 
     const modal = document.getElementById("productModal");
     const box = document.getElementById("modalContent");
@@ -119,17 +163,19 @@
       <button class="modal-close" onclick="window.closeProductModal()">✕</button>
       <div class="modal-grid">
         <div>
-          <img src="${p.image}" alt="${p.title}" style="width:100%;border-radius:8px;border:1px solid #e2e8f0;" />
+          <img src="${safeImg}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" alt="${p.title}" style="width:100%;border-radius:10px;border:1px solid #dfe5e2;" />
         </div>
         <div>
-          <span class="badge-cat">${p.category || "SAMASE"}</span>
-          <h2 style="font-size:1.15rem;margin:8px 0;">${p.title}</h2>
-          <div class="card-price" style="font-size:1.3rem;">${formatRupiah(p.price)}</div>
-          <p style="font-size:0.85rem;color:#475569;margin-bottom:8px;"><strong>Varian & Stok:</strong> ${p.variantsSummary || "-"}</p>
+          <span class="badge-cat">${p.category || "SAMASE"} ${p.sku ? "• " + p.sku : ""}</span>
+          <h2 style="font-size:1.18rem;margin:8px 0;line-height:1.35;">${p.title}</h2>
+          <div class="card-price" style="font-size:1.35rem;">${formatRupiah(p.price)}</div>
+          ${!isReady ? `<div class="archive-alert">Artikel edisi terbatas ini sudah habis terjual. Silakan cek seri ${p.category || "SAMASE"} terbaru yang masih ready stock.</div>` : ""}
+          <div class="size-box"><strong>📏 ${sizeText}</strong></div>
           <div class="btn-group">
-            ${p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Checkout via Shopee (Shabeer Store)</a>` : ""}
-            ${p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Checkout via Tokopedia</a>` : ""}
-            ${p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Checkout via Lazada</a>` : ""}
+            ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Checkout via Shopee (Shabeer Store)</a>` : ""}
+            ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Checkout via Tokopedia</a>` : ""}
+            ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Checkout via Lazada</a>` : ""}
+            ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat Koleksi ${p.category || "SAMASE"} Ready Stock ➔</button>` : ""}
           </div>
           <div class="modal-desc">${p.description || p.metaSnippet || ""}</div>
         </div>
@@ -146,8 +192,7 @@
   };
 
   function checkUrlQuery() {
-    const params = new URLSearchParams(window.location.search);
-    const sku = params.get("sku");
+    const sku = new URLSearchParams(window.location.search).get("sku");
     if (sku) window.openProductModal(sku);
   }
 
@@ -166,12 +211,12 @@
     document.getElementById("dynamic-schema").textContent = JSON.stringify(schema);
   }
 
-  function injectSingleProductSchema(p) {
+  function injectSingleProductSchema(p, isReady) {
     const schema = {
       "@context": "https://schema.org/",
       "@type": "Product",
       "name": p.title,
-      "image": [p.image],
+      "image": [p.image || ""],
       "description": p.metaSnippet || p.description || p.title,
       "sku": p.sku || "",
       "brand": { "@type": "Brand", "name": "SAMASE" },
@@ -180,7 +225,7 @@
         "url": p.shopeeUrl || window.location.href,
         "priceCurrency": "IDR",
         "price": p.price || 0,
-        "availability": Number(p.totalStock) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        "availability": isReady ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
         "seller": { "@type": "Organization", "name": "Shabeer Store" }
       }
     };
