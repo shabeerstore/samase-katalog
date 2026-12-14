@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shabeerstore.github.io/samase-katalog/sitemap.xml
