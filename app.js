@@ -1,5 +1,7 @@
 (function () {
   const CATEGORIES = ["SEMUA", "KEMKO", "KURTA", "JUBBA", "SIRWAL", "POLO", "PECI"];
+  const BATCH_SIZE = 16; // Memuat 16 produk per tahap agar ringan di HP maupun PC
+
   const SIZE_TABLES = {
     KEMKO: [
       { size: "S", ld: "52 cm", pb: "72 cm" },
@@ -43,11 +45,13 @@
 
   let activeProducts = [];
   let archivedProducts = [];
+  let filteredProducts = [];
+  let renderedCount = 0;
   let activeCat = "SEMUA";
+  let scrollObserver = null;
 
   const formatRupiah = (num) => (!num ? "Cek Harga" : "Rp" + Number(num).toLocaleString("id-ID"));
 
-  // Bersihkan sisa kata navigasi Shopee atau terjemahan kurung jika masih ada di JSON lama
   function cleanColorDisplay(raw) {
     if (!raw) return "";
     return raw
@@ -94,6 +98,9 @@
 
   async function init() {
     renderCategoryButtons();
+    setupBackToTop();
+    setupInfiniteScroll();
+
     try {
       const [catRes, archRes] = await Promise.all([
         fetch("catalog.json?v=" + Date.now()),
@@ -119,9 +126,36 @@
     }
 
     document.getElementById("searchInput").addEventListener("input", applyFilter);
+    document.getElementById("loadMoreBtn").addEventListener("click", renderNextBatch);
     document.getElementById("productModal").addEventListener("click", (e) => {
       if (e.target.id === "productModal") window.closeProductModal();
     });
+  }
+
+  function setupBackToTop() {
+    const btn = document.getElementById("backToTopBtn");
+    window.addEventListener("scroll", () => {
+      if (window.scrollY > 320) {
+        btn.classList.add("show");
+      } else {
+        btn.classList.remove("show");
+      }
+    }, { passive: true });
+
+    btn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  function setupInfiniteScroll() {
+    const wrap = document.getElementById("loadMoreWrap");
+    if (!("IntersectionObserver" in window)) return;
+    scrollObserver = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && renderedCount < filteredProducts.length) {
+        renderNextBatch();
+      }
+    }, { rootMargin: "250px" });
+    scrollObserver.observe(wrap);
   }
 
   function renderCategoryButtons() {
@@ -135,6 +169,7 @@
         activeCat = btn.dataset.cat;
         wrap.querySelectorAll(".cat-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
+        btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
         applyFilter();
       });
     });
@@ -144,7 +179,7 @@
     const q = document.getElementById("searchInput").value.trim().toLowerCase();
     const pool = q ? [...activeProducts, ...archivedProducts] : activeProducts;
 
-    const filtered = pool.filter((p) => {
+    filteredProducts = pool.filter((p) => {
       const matchCat = activeCat === "SEMUA" || (p.category || "").toUpperCase().includes(activeCat);
       const searchBlob = [
         p.title,
@@ -160,53 +195,72 @@
     });
 
     const labelMode = q ? "hasil pencarian (termasuk arsip)" : "koleksi aktif ready stock";
-    document.getElementById("productCount").textContent = `Menampilkan ${filtered.length} ${labelMode}`;
-    renderGrid(filtered);
-  }
+    document.getElementById("productCount").textContent = `Menampilkan ${filteredProducts.length} ${labelMode}`;
 
-  function renderGrid(items) {
     const grid = document.getElementById("productGrid");
-    if (!items.length) {
-      grid.innerHTML = "<p>Produk tidak ditemukan untuk kata kunci tersebut. Coba cari warna atau kategori lain.</p>";
+    grid.innerHTML = "";
+    renderedCount = 0;
+
+    if (!filteredProducts.length) {
+      grid.innerHTML = "<p style='grid-column:1/-1;'>Produk tidak ditemukan untuk kata kunci tersebut. Coba cari warna atau kategori lain.</p>";
+      document.getElementById("loadMoreWrap").style.display = "none";
       return;
     }
 
-    grid.innerHTML = items
-      .map((p, idx) => {
-        const stockNum = Number(p.totalStock) || 0;
-        const isReady = !p.isArchived && stockNum > 0;
-        const safeImg = p.image || FALLBACK_IMG;
-        const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
-        const varInfo = displayColors || p.sizesText
-          ? `${displayColors ? "Warna Tersedia : " + displayColors : ""}${displayColors && p.sizesText ? " • " : ""}${p.sizesText ? "Size Tersedia : " + p.sizesText : ""}`
-          : "Cek ukuran & warna di marketplace";
+    renderNextBatch();
+  }
 
-        return `
-        <article class="card">
-          <div class="img-wrap" onclick="window.openProductModal('${p.sku || idx}')">
-            <img class="card-img" src="${safeImg}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" alt="${p.title}" loading="lazy" />
-            ${p.sku ? `<span class="sku-tag">Kode: ${p.sku}</span>` : ""}
-            ${!isReady ? `<div class="sold-overlay">Stok Habis</div>` : ""}
-          </div>
-          <div class="card-body">
-            <div class="badge-row">
-              <span class="badge-cat">${p.category || "SAMASE"}</span>
-              <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Stok: " + stockNum + " pcs" : "Habis"}</span>
-            </div>
-            <h2 class="card-title" onclick="window.openProductModal('${p.sku || idx}')">${p.title}</h2>
-            <div class="card-price">${formatRupiah(p.price)}</div>
-            <div class="card-variants">${isReady ? varInfo : "Seri edisi terbatas telah habis terjual"}</div>
-            <div class="btn-group">
-              ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Beli di Shopee</a>` : ""}
-              ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
-              ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Beli di Lazada</a>` : ""}
-              ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat ${p.category || "Model"} Terbaru ➔</button>` : ""}
-              <button class="btn btn-detail" onclick="window.openProductModal('${p.sku || idx}')">Detail & Panduan Ukuran</button>
-            </div>
-          </div>
-        </article>`;
-      })
-      .join("");
+  function createCardHtml(p, idx) {
+    const stockNum = Number(p.totalStock) || 0;
+    const isReady = !p.isArchived && stockNum > 0;
+    const safeImg = p.image || FALLBACK_IMG;
+    const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
+    const varInfo = displayColors || p.sizesText
+      ? `${displayColors ? "Warna Tersedia : " + displayColors : ""}${displayColors && p.sizesText ? " • " : ""}${p.sizesText ? "Size Tersedia : " + p.sizesText : ""}`
+      : "Cek ukuran & warna di marketplace";
+
+    return `
+    <article class="card">
+      <div class="img-wrap" onclick="window.openProductModal('${p.sku || idx}')">
+        <img class="card-img" src="${safeImg}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" alt="${p.title}" loading="lazy" />
+        ${p.sku ? `<span class="sku-tag">Kode: ${p.sku}</span>` : ""}
+        ${!isReady ? `<div class="sold-overlay">Stok Habis</div>` : ""}
+      </div>
+      <div class="card-body">
+        <div class="badge-row">
+          <span class="badge-cat">${p.category || "SAMASE"}</span>
+          <span class="badge-stock ${isReady ? "" : "out"}">${isReady ? "Stok: " + stockNum + " pcs" : "Habis"}</span>
+        </div>
+        <h2 class="card-title" onclick="window.openProductModal('${p.sku || idx}')">${p.title}</h2>
+        <div class="card-price">${formatRupiah(p.price)}</div>
+        <div class="card-variants">${isReady ? varInfo : "Seri edisi terbatas telah habis terjual"}</div>
+        <div class="btn-group">
+          ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Beli di Shopee</a>` : ""}
+          ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
+          ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Beli di Lazada</a>` : ""}
+          ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat ${p.category || "Model"} Terbaru ➔</button>` : ""}
+          <button class="btn btn-detail" onclick="window.openProductModal('${p.sku || idx}')">Detail & Panduan Ukuran</button>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function renderNextBatch() {
+    const grid = document.getElementById("productGrid");
+    const nextSlice = filteredProducts.slice(renderedCount, renderedCount + BATCH_SIZE);
+    if (!nextSlice.length) return;
+
+    const htmlChunk = nextSlice.map((p, i) => createCardHtml(p, renderedCount + i)).join("");
+    grid.insertAdjacentHTML("beforeend", htmlChunk);
+    renderedCount += nextSlice.length;
+
+    const loadWrap = document.getElementById("loadMoreWrap");
+    if (renderedCount < filteredProducts.length) {
+      loadWrap.style.display = "block";
+      document.getElementById("loadMoreBtn").textContent = `Tampilkan Produk Berikutnya (${renderedCount}/${filteredProducts.length})`;
+    } else {
+      loadWrap.style.display = "none";
+    }
   }
 
   window.filterCategory = function (cat) {
