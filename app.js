@@ -47,6 +47,16 @@
 
   const formatRupiah = (num) => (!num ? "Cek Harga" : "Rp" + Number(num).toLocaleString("id-ID"));
 
+  // Bersihkan sisa kata navigasi Shopee atau terjemahan kurung jika masih ada di JSON lama
+  function cleanColorDisplay(raw) {
+    if (!raw) return "";
+    return raw
+      .split(",")
+      .map((s) => s.replace(/\s*\([^)]*\)/g, "").trim())
+      .filter((s) => s && !/lompat ke konten|skip to|search|share/i.test(s))
+      .join(", ");
+  }
+
   function buildSizeTableHtml(catKey) {
     const rows = SIZE_TABLES[catKey];
     if (!rows) {
@@ -140,6 +150,7 @@
         p.title,
         p.sku,
         p.fabric,
+        p.colorsEnglish,
         p.colorsBilingual,
         p.sizesText,
         p.variantsSummary
@@ -165,9 +176,10 @@
         const stockNum = Number(p.totalStock) || 0;
         const isReady = !p.isArchived && stockNum > 0;
         const safeImg = p.image || FALLBACK_IMG;
-        const varInfo = p.colorsBilingual || p.sizesText
-          ? `${p.colorsBilingual ? "Warna Tersedia : " + p.colorsBilingual : ""}${p.colorsBilingual && p.sizesText ? " • " : ""}${p.sizesText ? "Size: " + p.sizesText : ""}`
-          : (p.variantsSummary || "Cek ukuran & warna di marketplace");
+        const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
+        const varInfo = displayColors || p.sizesText
+          ? `${displayColors ? "Warna Tersedia : " + displayColors : ""}${displayColors && p.sizesText ? " • " : ""}${p.sizesText ? "Size Tersedia : " + p.sizesText : ""}`
+          : "Cek ukuran & warna di marketplace";
 
         return `
         <article class="card">
@@ -227,6 +239,7 @@
     const catKey = (p.category || "").toUpperCase();
     const sizeTableHtml = buildSizeTableHtml(catKey);
     const safeImg = p.image || FALLBACK_IMG;
+    const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
 
     const modal = document.getElementById("productModal");
     const box = document.getElementById("modalContent");
@@ -241,8 +254,8 @@
           <h2 style="font-size:1.18rem;margin:8px 0;line-height:1.35;">${p.title}</h2>
           <div class="card-price" style="font-size:1.35rem;">${formatRupiah(p.price)}</div>
           ${isReady ? `<p style="font-size:0.84rem;color:#15803d;font-weight:700;margin-bottom:8px;">✓ Total Stok Tersedia: ${stockNum} pcs</p>` : `<div class="archive-alert">Artikel edisi terbatas ini sudah habis terjual.</div>`}
-          ${p.colorsBilingual ? `<p style="font-size:0.84rem;margin-bottom:4px;"><strong>Pilihan Warna:</strong> ${p.colorsBilingual}</p>` : ""}
-          ${p.sizesText ? `<p style="font-size:0.84rem;margin-bottom:10px;"><strong>Ukuran Tersedia:</strong> ${p.sizesText}</p>` : ""}
+          ${displayColors ? `<p style="font-size:0.84rem;margin-bottom:4px;"><strong>Pilihan Warna:</strong> ${displayColors}</p>` : ""}
+          ${p.sizesText ? `<p style="font-size:0.84rem;margin-bottom:10px;"><strong>Size Tersedia:</strong> ${p.sizesText}</p>` : ""}
           ${sizeTableHtml}
           <div class="btn-group">
             ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Checkout via Shopee (Shabeer Store)</a>` : ""}
@@ -292,7 +305,7 @@
       "image": [p.image || ""],
       "description": p.metaSnippet || p.description || p.title,
       "sku": p.sku || "",
-      "color": p.colorsBilingual || "",
+      "color": cleanColorDisplay(p.colorsEnglish || p.colorsBilingual),
       "brand": { "@type": "Brand", "name": "SAMASE" },
       "offers": {
         "@type": "Offer",
