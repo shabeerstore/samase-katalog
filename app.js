@@ -1,12 +1,40 @@
 (function () {
   const CATEGORIES = ["SEMUA", "KEMKO", "KURTA", "JUBBA", "SIRWAL", "POLO", "PECI"];
-  const SIZE_GUIDES = {
-    KEMKO: "Panduan Ukuran Kemko SAMASE: S (LD 52cm, PB 72cm) | M (LD 54cm, PB 74cm) | L (LD 56cm, PB 76cm) | XL (LD 58cm, PB 78cm).",
-    KURTA: "Panduan Ukuran Kurta SAMASE: S (LD 53cm, PB 80cm) | M (LD 55cm, PB 82cm) | L (LD 57cm, PB 84cm) | XL (LD 59cm, PB 86cm).",
-    JUBBA: "Panduan Ukuran Jubba SAMASE: S (LD 54cm, PB 130cm) | M (LD 56cm, PB 133cm) | L (LD 58cm, PB 136cm) | XL (LD 60cm, PB 139cm) | Big Size 3XL–5XL tersedia pada seri khusus.",
-    SIRWAL: "Panduan Ukuran Sirwal SAMASE: S (Panjang 84cm) | M (Panjang 86cm) | L (Panjang 88cm) | XL (Panjang 90cm) — Pinggang karet fleksibel.",
-    POLO: "Panduan Ukuran Polo Shirt SAMASE: S (LD 50cm, PB 70cm) | M (LD 52cm, PB 72cm) | L (LD 54cm, PB 74cm) | XL (LD 56cm, PB 76cm).",
-    PECI: "Ukuran Peci Rajut SAMASE: All Size Dewasa (bahan rajut elastis menyesuaikan lingkar kepala)."
+  const SIZE_TABLES = {
+    KEMKO: [
+      { size: "S", ld: "52 cm", pb: "72 cm" },
+      { size: "M", ld: "54 cm", pb: "74 cm" },
+      { size: "L", ld: "56 cm", pb: "76 cm" },
+      { size: "XL", ld: "58 cm", pb: "78 cm" }
+    ],
+    KURTA: [
+      { size: "S", ld: "53 cm", pb: "80 cm" },
+      { size: "M", ld: "55 cm", pb: "82 cm" },
+      { size: "L", ld: "57 cm", pb: "84 cm" },
+      { size: "XL", ld: "59 cm", pb: "86 cm" }
+    ],
+    JUBBA: [
+      { size: "S", ld: "54 cm", pb: "130 cm" },
+      { size: "M", ld: "56 cm", pb: "133 cm" },
+      { size: "L", ld: "58 cm", pb: "136 cm" },
+      { size: "XL", ld: "60 cm", pb: "139 cm" },
+      { size: "3XL–5XL", ld: "Big Size", pb: "Seri Khusus" }
+    ],
+    SIRWAL: [
+      { size: "S", ld: "Pinggang Karet", pb: "84 cm" },
+      { size: "M", ld: "Pinggang Karet", pb: "86 cm" },
+      { size: "L", ld: "Pinggang Karet", pb: "88 cm" },
+      { size: "XL", ld: "Pinggang Karet", pb: "90 cm" }
+    ],
+    POLO: [
+      { size: "S", ld: "50 cm", pb: "70 cm" },
+      { size: "M", ld: "52 cm", pb: "72 cm" },
+      { size: "L", ld: "54 cm", pb: "74 cm" },
+      { size: "XL", ld: "56 cm", pb: "76 cm" }
+    ],
+    PECI: [
+      { size: "All Size", ld: "Rajut Elastis", pb: "Dewasa" }
+    ]
   };
 
   const FALLBACK_IMG = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -18,6 +46,41 @@
   let activeCat = "SEMUA";
 
   const formatRupiah = (num) => (!num ? "Cek Harga" : "Rp" + Number(num).toLocaleString("id-ID"));
+
+  function buildSizeTableHtml(catKey) {
+    const rows = SIZE_TABLES[catKey];
+    if (!rows) {
+      return `<div class="size-box"><strong>📏 Panduan Ukuran</strong>Tersedia ukuran standar dewasa S, M, L, XL (cek detail varian pada halaman checkout).</div>`;
+    }
+    const isSirwal = catKey === "SIRWAL";
+    const isPeci = catKey === "PECI";
+    const col2 = isPeci ? "Bahan" : isSirwal ? "Lingkar Pinggang" : "Lebar Dada (LD)";
+    const col3 = isPeci ? "Kategori" : isSirwal ? "Panjang Celana" : "Panjang Badan (PB)";
+
+    return `
+      <div class="size-box" style="padding:10px 12px;">
+        <strong style="margin-bottom:6px;">📏 Panduan Ukuran ${catKey} SAMASE</strong>
+        <table style="width:100%;border-collapse:collapse;font-size:0.79rem;background:#fff;border-radius:6px;overflow:hidden;">
+          <thead>
+            <tr style="background:#fef3c7;color:#78350f;text-align:left;">
+              <th style="padding:5px 8px;border:1px solid #fde68a;">Size</th>
+              <th style="padding:5px 8px;border:1px solid #fde68a;">${col2}</th>
+              <th style="padding:5px 8px;border:1px solid #fde68a;">${col3}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td style="padding:4px 8px;border:1px solid #fde68a;font-weight:700;">${r.size}</td>
+                <td style="padding:4px 8px;border:1px solid #fde68a;">${r.ld}</td>
+                <td style="padding:4px 8px;border:1px solid #fde68a;">${r.pb}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
 
   async function init() {
     renderCategoryButtons();
@@ -47,7 +110,7 @@
 
     document.getElementById("searchInput").addEventListener("input", applyFilter);
     document.getElementById("productModal").addEventListener("click", (e) => {
-      if (e.target.id === "productModal") closeModal();
+      if (e.target.id === "productModal") window.closeProductModal();
     });
   }
 
@@ -103,7 +166,7 @@
         const isReady = !p.isArchived && stockNum > 0;
         const safeImg = p.image || FALLBACK_IMG;
         const varInfo = p.colorsBilingual || p.sizesText
-          ? `${p.colorsBilingual ? "Warna: " + p.colorsBilingual : ""}${p.colorsBilingual && p.sizesText ? " • " : ""}${p.sizesText ? "Size: " + p.sizesText : ""}`
+          ? `${p.colorsBilingual ? "Warna Tersedia : " + p.colorsBilingual : ""}${p.colorsBilingual && p.sizesText ? " • " : ""}${p.sizesText ? "Size: " + p.sizesText : ""}`
           : (p.variantsSummary || "Cek ukuran & warna di marketplace");
 
         return `
@@ -135,7 +198,7 @@
   }
 
   window.filterCategory = function (cat) {
-    closeModal();
+    window.closeProductModal();
     document.getElementById("searchInput").value = "";
     activeCat = CATEGORIES.includes(cat) ? cat : "SEMUA";
     renderCategoryButtons();
@@ -162,7 +225,7 @@
     injectSingleProductSchema(p, isReady);
 
     const catKey = (p.category || "").toUpperCase();
-    const sizeText = SIZE_GUIDES[catKey] || "Tersedia ukuran standar dewasa S, M, L, XL (cek detail varian di halaman checkout).";
+    const sizeTableHtml = buildSizeTableHtml(catKey);
     const safeImg = p.image || FALLBACK_IMG;
 
     const modal = document.getElementById("productModal");
@@ -180,7 +243,7 @@
           ${isReady ? `<p style="font-size:0.84rem;color:#15803d;font-weight:700;margin-bottom:8px;">✓ Total Stok Tersedia: ${stockNum} pcs</p>` : `<div class="archive-alert">Artikel edisi terbatas ini sudah habis terjual.</div>`}
           ${p.colorsBilingual ? `<p style="font-size:0.84rem;margin-bottom:4px;"><strong>Pilihan Warna:</strong> ${p.colorsBilingual}</p>` : ""}
           ${p.sizesText ? `<p style="font-size:0.84rem;margin-bottom:10px;"><strong>Ukuran Tersedia:</strong> ${p.sizesText}</p>` : ""}
-          <div class="size-box"><strong>📏 ${sizeText}</strong></div>
+          ${sizeTableHtml}
           <div class="btn-group">
             ${isReady && p.shopeeUrl ? `<a class="btn btn-shopee" href="${p.shopeeUrl}" target="_blank" rel="noopener">Checkout via Shopee (Shabeer Store)</a>` : ""}
             ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Checkout via Tokopedia</a>` : ""}
