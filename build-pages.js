@@ -115,7 +115,7 @@ for (const p of allProducts) {
           <div class="card-price" style="font-size:1.35rem;margin-bottom:10px;">${formatRp(priceNum)}</div>
           <div class="card-variants" style="margin-bottom:12px;">
             <strong>Kode Artikel:</strong> ${esc(safeSku)}<br/>
-            ${p.colorsEnglish ? `<strong>Warna:</strong> ${esc(p.colorsEnglish)}<br/>` : ''}
+            ${p.colorsEnglish && !/log\s*in/i.test(p.colorsEnglish) ? `<strong>Warna:</strong> ${esc(p.colorsEnglish)}<br/>` : ''}
             ${p.sizesText ? `<strong>Ukuran:</strong> ${esc(p.sizesText)}` : ''}
           </div>
           ${p.isArchived ? `<div class="archive-alert">Produk edisi terbatas ini saat ini sudah habis/terarsip. Cek koleksi SAMASE terbaru di beranda katalog kami.</div>` : ''}
