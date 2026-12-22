@@ -57,8 +57,12 @@
     return raw
       .split(",")
       .map((s) => s.replace(/\s*\([^)]*\)/g, "").trim())
-      .filter((s) => s && !/lompat ke konten|skip to|search|share/i.test(s))
+      .filter((s) => s && !/lompat ke konten|skip to|search|share|log\s*in/i.test(s))
       .join(", ");
+  }
+
+  function getSafeSku(p, fallback) {
+    return String((p && p.sku) || fallback).replace(/[^a-zA-Z0-9_-]/g, "");
   }
 
   function buildSizeTableHtml(catKey) {
@@ -185,8 +189,8 @@
         p.title,
         p.sku,
         p.fabric,
-        p.colorsEnglish,
-        p.colorsBilingual,
+        cleanColorDisplay(p.colorsEnglish),
+        cleanColorDisplay(p.colorsBilingual),
         p.sizesText,
         p.variantsSummary
       ].filter(Boolean).join(" ").toLowerCase();
@@ -214,6 +218,7 @@
     const stockNum = Number(p.totalStock) || 0;
     const isReady = !p.isArchived && stockNum > 0;
     const safeImg = p.image || FALLBACK_IMG;
+    const safeSku = getSafeSku(p, idx);
     const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
     const varInfo = displayColors || p.sizesText
       ? `${displayColors ? "Warna Tersedia : " + displayColors : ""}${displayColors && p.sizesText ? " • " : ""}${p.sizesText ? "Size Tersedia : " + p.sizesText : ""}`
@@ -239,7 +244,7 @@
           ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Beli di Tokopedia</a>` : ""}
           ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Beli di Lazada</a>` : ""}
           ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat ${p.category || "Model"} Terbaru ➔</button>` : ""}
-          <button class="btn btn-detail" onclick="window.openProductModal('${p.sku || idx}')">Detail & Panduan Ukuran</button>
+          <a class="btn btn-detail" href="produk/${encodeURIComponent(safeSku)}.html">Detail & Panduan Ukuran</a>
         </div>
       </div>
     </article>`;
@@ -293,6 +298,7 @@
     const catKey = (p.category || "").toUpperCase();
     const sizeTableHtml = buildSizeTableHtml(catKey);
     const safeImg = p.image || FALLBACK_IMG;
+    const safeSku = getSafeSku(p, skuOrIdx);
     const displayColors = cleanColorDisplay(p.colorsEnglish || p.colorsBilingual);
 
     const modal = document.getElementById("productModal");
@@ -316,6 +322,7 @@
             ${isReady && p.tokopediaUrl ? `<a class="btn btn-toped" href="${p.tokopediaUrl}" target="_blank" rel="noopener">Checkout via Tokopedia</a>` : ""}
             ${isReady && p.lazadaUrl ? `<a class="btn btn-lazada" href="${p.lazadaUrl}" target="_blank" rel="noopener">Checkout via Lazada</a>` : ""}
             ${!isReady ? `<button class="btn btn-shopee" onclick="window.filterCategory('${p.category || "SEMUA"}')">Lihat Koleksi ${p.category || "SAMASE"} Ready Stock ➔</button>` : ""}
+            <a class="btn btn-detail" href="produk/${encodeURIComponent(safeSku)}.html">Buka Halaman Lengkap Produk ↗</a>
           </div>
           <div class="modal-desc">${p.description || p.metaSnippet || ""}</div>
         </div>
@@ -337,6 +344,7 @@
   }
 
   function injectCatalogSchema(products) {
+    const baseUrl = `${window.location.origin}${window.location.pathname.replace(/index\.html$/, "")}`;
     const schema = {
       "@context": "https://schema.org",
       "@type": "ItemList",
@@ -344,7 +352,7 @@
       "itemListElement": products.slice(0, 50).map((p, index) => ({
         "@type": "ListItem",
         "position": index + 1,
-        "url": `${window.location.origin}${window.location.pathname}?sku=${encodeURIComponent(p.sku || index)}`,
+        "url": `${baseUrl}produk/${encodeURIComponent(getSafeSku(p, index))}.html`,
         "name": p.title
       }))
     };
