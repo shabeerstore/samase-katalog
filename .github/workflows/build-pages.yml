@@ -1,0 +1,34 @@
+name: Build Static Product Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'catalog.json'
+      - 'archive.json'
+      - 'build-pages.js'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate halaman produk & sitemap bebas duplikat
+        run: node build-pages.js
+
+      - name: Commit perubahan ke repositori
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add produk/ sitemap.xml
+          git diff --staged --quiet || git commit -m "Auto-generate static product pages & clean sitemap"
+          git push
